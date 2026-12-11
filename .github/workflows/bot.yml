@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: btc-pivot-bot
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Repository ophalen
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Python instellen
         uses: actions/setup-python@v5
@@ -32,12 +34,11 @@ jobs:
           pip install requests
 
       - name: Vorige botstatus ophalen
-        uses: actions/cache/restore@v4
-        with:
-          path: bot_state.json
-          key: btc-pivot-state-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            btc-pivot-state-
+        run: |
+          git pull --rebase origin main
+          if [ ! -f bot_state.json ]; then
+            echo "{}" > bot_state.json
+          fi
 
       - name: BTC Pivot bot uitvoeren
         env:
@@ -46,7 +47,13 @@ jobs:
         run: python bot.py
 
       - name: Botstatus bewaren
-        uses: actions/cache/save@v4
-        with:
-          path: bot_state.json
-          key: btc-pivot-state-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          if [ -f bot_state.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add bot_state.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Update BTC bot state"
+              git push origin HEAD:main
+            fi
+          fi
